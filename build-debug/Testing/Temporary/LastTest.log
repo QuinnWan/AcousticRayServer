@@ -1,0 +1,120 @@
+Start testing: Nov 09 17:11 CST
+----------------------------------------------------------
+1/6 Testing: OceanNativeTests
+1/6 Test: OceanNativeTests
+Command: "/Users/qiuxin/学习/AcousticRayServer/build-debug/OceanNativeTests"
+Directory: /Users/qiuxin/学习/AcousticRayServer/build-debug
+"OceanNativeTests" start time: Nov 09 17:11 CST
+Output:
+----------------------------------------------------------
+HDF5-DIAG: Error detected in HDF5 (2.2.0) thread 2:
+  #000: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5F.c line 490 in H5Fis_accessible(): unable to determine if file is accessible as HDF5
+    major: File accessibility
+    minor: Not an HDF5 file
+  #001: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5VLcallback.c line 4109 in H5VL_file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #002: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5VLcallback.c line 4045 in H5VL__file_specific(): file specific failed
+    major: Virtual Object Layer
+    minor: Can't operate on object
+  #003: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5VLnative_file.c line 344 in H5VL__native_file_specific(): error in HDF5 file check
+    major: File accessibility
+    minor: Can't get value
+  #004: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5Fint.c line 1084 in H5F__is_hdf5(): unable to open file
+    major: File accessibility
+    minor: Unable to initialize object
+  #005: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5FD.c line 967 in H5FD_open(): can't open file
+    major: Virtual File Layer
+    minor: Unable to open file
+  #006: /Users/runner/miniforge3/conda-bld/hdf5_1790972889032/work/src/H5FDsec2.c line 288 in H5FD__sec2_open(): unable to open file: name = '/var/folders/g8/mmg0wn1d177ggvrrkn9_w4hm0000gn/T/ocean-native-31418867308791/china_seas_02.nc', errno = 2, error message = 'No such file or directory', flags = 0, o_flags = 0
+    major: File accessibility
+    minor: Unable to open file
+Native ocean tests passed: 52 field/period queries, scientific values, binary protocol, missing values, dates, errors, concurrency
+<end of output>
+Test time =   0.58 sec
+----------------------------------------------------------
+Test Passed.
+"OceanNativeTests" end time: Nov 09 17:11 CST
+"OceanNativeTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/6 Testing: ModelTests
+2/6 Test: ModelTests
+Command: "/Users/qiuxin/学习/AcousticRayServer/build-debug/ModelTests"
+Directory: /Users/qiuxin/学习/AcousticRayServer/build-debug
+"ModelTests" start time: Nov 09 17:11 CST
+Output:
+----------------------------------------------------------
+RK4 analytic errors: 4.09275e-05, 2.50369e-06, 1.58483e-07
+Model validation passed
+<end of output>
+Test time =   0.16 sec
+----------------------------------------------------------
+Test Passed.
+"ModelTests" end time: Nov 09 17:11 CST
+"ModelTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/6 Testing: AcousticHttpTests
+3/6 Test: AcousticHttpTests
+Command: "/Users/qiuxin/学习/AcousticRayServer/build-debug/AcousticHttpTests"
+Directory: /Users/qiuxin/学习/AcousticRayServer/build-debug
+"AcousticHttpTests" start time: Nov 09 17:11 CST
+Output:
+----------------------------------------------------------
+Acoustic HTTP validation passed
+<end of output>
+Test time =   0.14 sec
+----------------------------------------------------------
+Test Passed.
+"AcousticHttpTests" end time: Nov 09 17:11 CST
+"AcousticHttpTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/6 Testing: SimulationTests
+4/6 Test: SimulationTests
+Command: "/Users/qiuxin/学习/AcousticRayServer/build-debug/SimulationTests"
+Directory: /Users/qiuxin/学习/AcousticRayServer/build-debug
+"SimulationTests" start time: Nov 09 17:11 CST
+Output:
+----------------------------------------------------------
+Simulation first-phase validation passed
+<end of output>
+Test time =   0.50 sec
+----------------------------------------------------------
+Test Passed.
+"SimulationTests" end time: Nov 09 17:11 CST
+"SimulationTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/6 Testing: SimulationResumeTests
+5/6 Test: SimulationResumeTests
+Command: "/Users/qiuxin/miniforge3/bin/python3.14" "/Users/qiuxin/学习/AcousticRayServer/tests/test_simulation_resume.py" "/Users/qiuxin/学习/AcousticRayServer/build-debug/SimulationRunner" "/Users/qiuxin/学习/AcousticRayServer/scenarios/first_phase.json"
+Directory: /Users/qiuxin/学习/AcousticRayServer/build-debug
+"SimulationResumeTests" start time: Nov 09 17:11 CST
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.87 sec
+----------------------------------------------------------
+Test Passed.
+"SimulationResumeTests" end time: Nov 09 17:11 CST
+"SimulationResumeTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/6 Testing: SimulationHttpTests
+6/6 Test: SimulationHttpTests
+Command: "/Users/qiuxin/miniforge3/bin/python3.14" "/Users/qiuxin/学习/AcousticRayServer/tests/test_simulation_http.py" "/Users/qiuxin/学习/AcousticRayServer/build-debug/AcousticRayServer" "/Users/qiuxin/学习/AcousticRayServer/build-debug/SimulationRunner" "/Users/qiuxin/学习/AcousticRayServer/scenarios/first_phase.json"
+Directory: /Users/qiuxin/学习/AcousticRayServer/build-debug
+"SimulationHttpTests" start time: Nov 09 17:11 CST
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =  10.15 sec
+----------------------------------------------------------
+Test Passed.
+"SimulationHttpTests" end time: Nov 09 17:11 CST
+"SimulationHttpTests" time elapsed: 00:00:10
+----------------------------------------------------------
+
+End testing: Nov 09 17:11 CST

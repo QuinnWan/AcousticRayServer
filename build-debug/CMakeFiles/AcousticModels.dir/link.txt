@@ -1,0 +1,2 @@
+/usr/bin/ar qc libAcousticModels.a CMakeFiles/AcousticModels.dir/src/acoustics/model/RaySolver.cpp.o CMakeFiles/AcousticModels.dir/src/acoustics/model/Environment.cpp.o CMakeFiles/AcousticModels.dir/src/acoustics/model/TerrainReader.cpp.o CMakeFiles/AcousticModels.dir/src/acoustics/model/AcousticModel.cpp.o
+/usr/bin/ranlib libAcousticModels.a

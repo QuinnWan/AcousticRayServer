@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "seed": 42,
+  "date": "annual",
+  "durationUs": 2000000,
+  "motionStepUs": 1000000,
+  "entities": [
+    {"id":"platform-a","longitude":125.5,"latitude":18.5,"depth":100,"eastMetersPerSecond":1},
+    {"id":"platform-b","longitude":125.51,"latitude":18.5,"depth":100}
+  ],
+  "stateTransitions": [
+    {"from":"idle","request":"start","to":"survey"}
+  ],
+  "behaviors": [{
+    "entity":"platform-a",
+    "tree": {"type":"selector","id":"startup",
+      "children":[
+        {"type":"mode_equals","value":"survey"},
+        {"type":"sequence","id":"observe_then_start","children":[
+          {"type":"observation_present","key":"sound_speed_mps"},
+          {"type":"emit_event","eventType":"mode_request","priority":4,"text":"start"}
+        ]}
+      ]}
+  }],
+  "periodic": [
+    {"type":"motion","entity":"platform-a","firstUs":1000000,"intervalUs":1000000,"priority":0},
+    {"type":"observe_ocean","entity":"platform-a","firstUs":0,"intervalUs":2000000,"priority":0},
+    {"type":"behavior","entity":"platform-a","firstUs":0,"intervalUs":1000000,"priority":1}
+  ],
+  "events": [
+    {"type":"observe_acoustic","entity":"platform-a","atUs":0,"priority":2,"rangeM":500}
+  ]
+}

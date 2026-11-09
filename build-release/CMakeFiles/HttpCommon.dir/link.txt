@@ -1,0 +1,2 @@
+/usr/bin/ar qc libHttpCommon.a CMakeFiles/HttpCommon.dir/src/http/common/HttpServerConfig.cpp.o CMakeFiles/HttpCommon.dir/src/http/common/HttpRequestSupport.cpp.o
+/usr/bin/ranlib libHttpCommon.a

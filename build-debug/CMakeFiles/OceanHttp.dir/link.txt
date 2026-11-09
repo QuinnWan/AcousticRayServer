@@ -1,0 +1,2 @@
+/usr/bin/ar qc libOceanHttp.a CMakeFiles/OceanHttp.dir/src/http/routes/OceanRoutes.cpp.o
+/usr/bin/ranlib libOceanHttp.a

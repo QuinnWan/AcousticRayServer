@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Site BuildName="Darwin-clang++"
+	BuildStamp="20261103-0016-Experimental"
+	Name="qiuxindeMacBook-Pro.local"
+	Generator="ctest-4.4.4"
+	CompilerName="/usr/bin/clang++"
+	CompilerVersion="16.0.0.16000026"
+	OSName="macOS"
+	Hostname="qiuxindeMacBook-Pro.local"
+	OSRelease="14.8.7"
+	OSVersion="23J520"
+	OSPlatform="arm64"
+	Is64Bits="1"
+	VendorString="Apple"
+	VendorID="Apple"
+	FamilyID="0"
+	ModelID="0"
+	ModelName="Apple M2"
+	ProcessorCacheSize="131072"
+	NumberOfLogicalCPU="8"
+	NumberOfPhysicalCPU="8"
+	TotalVirtualMemory="6144"
+	TotalPhysicalMemory="8192"
+	LogicalProcessorsPerPhysical="8"
+	ProcessorClockFrequency="0.000000"
+	>
+	<Testing>
+		<StartDateTime>Nov 09 17:18 CST</StartDateTime>
+		<StartTestTime>1794215920</StartTestTime>
+		<TestList/>
+		<EndDateTime>Nov 09 17:18 CST</EndDateTime>
+		<EndTestTime>1794215920</EndTestTime>
+		<ElapsedMinutes>0</ElapsedMinutes>
+	</Testing>
+</Site>
