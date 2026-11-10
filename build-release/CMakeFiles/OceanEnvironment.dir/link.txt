@@ -1,2 +1,0 @@
-/usr/bin/ar qc libOceanEnvironment.a CMakeFiles/OceanEnvironment.dir/src/environment/OceanEnvironment.cpp.o
-/usr/bin/ranlib libOceanEnvironment.a

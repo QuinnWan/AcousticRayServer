@@ -1,2 +1,0 @@
-/usr/bin/ar qc libSimulationCore.a CMakeFiles/SimulationCore.dir/src/simulation/core/SimulationCore.cpp.o CMakeFiles/SimulationCore.dir/src/simulation/core/SimulationBehavior.cpp.o CMakeFiles/SimulationCore.dir/src/simulation/core/SimulationPersistence.cpp.o
-/usr/bin/ranlib libSimulationCore.a

@@ -1,2 +1,0 @@
-/usr/bin/ar qc libSimulationHttp.a CMakeFiles/SimulationHttp.dir/src/http/routes/SimulationTaskRoutes.cpp.o
-/usr/bin/ranlib libSimulationHttp.a

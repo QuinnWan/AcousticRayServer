@@ -2,3 +2,7 @@
 /.cache
 /.venv
 /.vscode
+/build
+/build-debug
+/build-release
+/tests

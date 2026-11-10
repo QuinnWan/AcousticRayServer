@@ -61,6 +61,7 @@ RayState RaySolver::stepRK4(const RayState &y, double h) const {
     throw std::runtime_error("Ray integration diverged");
   return out;
 }
+// 返回射线轨迹状态序列，供只需要路径点的调用方使用。
 std::vector<RayState> RaySolver::traceRay(double z, double a, double r,
                                           double h) const {
   return trace(z, a, r, h).states;

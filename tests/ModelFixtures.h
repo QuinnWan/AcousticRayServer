@@ -41,6 +41,7 @@ inline void oceanFixture(const fs::path &path, double speed) {
   }
   nc(nc_close(id));
 }
+// 写入平坦海底或全缺测地形，供声学模型测试复用。
 inline void terrainFixture(const fs::path &path, bool missing = false,
                            bool nanSentinel = false) {
   GDALAllRegister();

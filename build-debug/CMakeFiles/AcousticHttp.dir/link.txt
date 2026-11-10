@@ -1,2 +1,0 @@
-/usr/bin/ar qc libAcousticHttp.a CMakeFiles/AcousticHttp.dir/src/http/routes/AcousticRoutes.cpp.o
-/usr/bin/ranlib libAcousticHttp.a

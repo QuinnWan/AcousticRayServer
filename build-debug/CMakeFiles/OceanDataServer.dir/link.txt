@@ -1,1 +1,0 @@
-/usr/bin/c++ -g -Wl,-search_paths_first -Wl,-headerpad_max_install_names CMakeFiles/OceanDataServer.dir/src/apps/OceanServerMain.cpp.o -o OceanDataServer  -Wl,-rpath,/Users/qiuxin/miniforge3/envs/geo/lib libOceanData.a libHttpCommon.a libOceanEnvironment.a /Users/qiuxin/miniforge3/envs/geo/lib/libgdal.39.3.13.3.dylib /Users/qiuxin/miniforge3/envs/geo/lib/libnetcdf.dylib

@@ -1,2 +1,0 @@
-/usr/bin/ar qc libAcousticPresentation.a CMakeFiles/AcousticPresentation.dir/src/acoustics/presentation/AcousticDisplay.cpp.o CMakeFiles/AcousticPresentation.dir/src/acoustics/presentation/AcousticMapper.cpp.o
-/usr/bin/ranlib libAcousticPresentation.a

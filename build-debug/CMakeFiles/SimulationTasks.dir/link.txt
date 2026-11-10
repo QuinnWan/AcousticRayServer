@@ -1,2 +1,0 @@
-/usr/bin/ar qc libSimulationTasks.a CMakeFiles/SimulationTasks.dir/src/simulation/tasks/SimulationTaskManager.cpp.o
-/usr/bin/ranlib libSimulationTasks.a

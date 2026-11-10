@@ -1,2 +1,0 @@
-/usr/bin/ar qc libSimulationScenario.a CMakeFiles/SimulationScenario.dir/src/simulation/scenario/ScenarioLoader.cpp.o
-/usr/bin/ranlib libSimulationScenario.a

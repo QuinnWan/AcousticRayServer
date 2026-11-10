@@ -95,6 +95,14 @@ if(BUILD_TESTING)
     add_executable(ModelTests tests/test_models.cpp)
     target_link_libraries(ModelTests PRIVATE AcousticPresentation)
     add_test(NAME ModelTests COMMAND ModelTests)
+    add_executable(ModelValidation tests/model_validation.cpp)
+    target_link_libraries(ModelValidation PRIVATE AcousticModels)
+    target_compile_definitions(ModelValidation PRIVATE
+        VALIDATION_PROJECT_VERSION="${PROJECT_VERSION}")
+    add_test(NAME ModelValidationTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_model_validation.py
+        $<TARGET_FILE:ModelValidation>
+        ${CMAKE_CURRENT_BINARY_DIR}/model-validation.json)
     add_executable(AcousticHttpTests tests/test_acoustic_http.cpp)
     target_link_libraries(AcousticHttpTests PRIVATE AcousticHttp OceanHttp)
     add_test(NAME AcousticHttpTests COMMAND AcousticHttpTests)
@@ -112,5 +120,5 @@ if(BUILD_TESTING)
             ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/first_phase.json)
         set_tests_properties(SimulationHttpTests PROPERTIES TIMEOUT 60)
     endif()
-    set_tests_properties(OceanNativeTests ModelTests AcousticHttpTests SimulationTests SimulationResumeTests PROPERTIES TIMEOUT 60)
+    set_tests_properties(OceanNativeTests ModelTests ModelValidationTests AcousticHttpTests SimulationTests SimulationResumeTests PROPERTIES TIMEOUT 60)
 endif()
