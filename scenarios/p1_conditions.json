@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 2,
+  "seed": 212,
+  "date": "annual",
+  "durationUs": 6,
+  "entityTypes": [
+    {"name":"platform","fields":[
+      {"component":"resources","name":"fuel","minimum":0,"maximum":20}
+    ]},
+    {"name":"contact","fields":[]}
+  ],
+  "entities": [
+    {"id":"observer","kind":"platform","side":"blue","longitude":125.5,"latitude":18.5,"depth":100,"resources":{"fuel":10}},
+    {"id":"partner","kind":"platform","side":"green","longitude":125.503,"latitude":18.5,"depth":100,"resources":{"fuel":1}},
+    {"id":"unknown","kind":"contact","side":"red","longitude":125.502,"latitude":18.5,"depth":100}
+  ],
+  "sideRelations": [
+    {"from":"blue","to":"green","status":"friendly"}
+  ],
+  "interactionRules": [
+    {"id":"fuel_transfer","kind":"resource_transfer","resource":"fuel"}
+  ],
+  "modelRequirements": [
+    {"eventType":"behavior","model":"behavior_tree","version":"1.0"},
+    {"eventType":"interaction","model":"interaction_rules","version":"1.0"}
+  ],
+  "stateTransitions": [
+    {"from":"idle","request":"alert","to":"aware"},
+    {"from":"idle","request":"supplied","to":"ready"}
+  ],
+  "conditionRules": [
+    {"id":"blue_contact","entity":"observer","firstUs":0,"intervalUs":1,
+     "when":{"kind":"any","children":[
+       {"kind":"contact_present"},
+       {"kind":"resource_at_least","resource":"fuel","minimum":100}
+     ]},"then":{"type":"mode_request","text":"alert"}},
+    {"id":"green_fuel","entity":"partner","firstUs":0,"intervalUs":1,
+     "when":{"kind":"all","children":[
+       {"kind":"resource_at_least","resource":"fuel","minimum":4},
+       {"kind":"not","children":[{"kind":"contact_present"}]}
+     ]},
+     "then":{"type":"mode_request","text":"supplied"}},
+    {"id":"blue_alert_transfer","entity":"observer","firstUs":0,"intervalUs":1,
+     "when":{"kind":"mode_equals","value":"aware"},
+     "then":{"type":"interaction","rule":"fuel_transfer","target":"partner","amount":3}},
+    {"id":"green_no_contact","entity":"partner","firstUs":0,"intervalUs":1,
+     "when":{"kind":"contact_present"},"then":{"type":"mode_request","text":"alert"}}
+  ],
+  "analysisObjectives": [
+    {"id":"blue_alert","side":"blue","entity":"observer","kind":"mode_equals","value":"aware","points":10},
+    {"id":"green_ready","side":"green","entity":"partner","kind":"mode_equals","value":"ready","points":8},
+    {"id":"green_fuel_reserve","side":"green","entity":"partner","kind":"resource_at_least","resource":"fuel","minimum":5,"points":5},
+    {"id":"green_contact","side":"green","entity":"partner","kind":"contact_count_at_least","minimum":1,"points":2}
+  ],
+  "events": [
+    {"type":"observe_contact","entity":"observer","text":"unknown","atUs":2,"rangeM":1000,"uncertaintyM":50,"ttlUs":10,"detectionProbability":1}
+  ]
+}

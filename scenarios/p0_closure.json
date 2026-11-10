@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "seed": 212,
+  "date": "annual",
+  "durationUs": 5,
+  "entities": [
+    {"id":"observer","side":"blue","longitude":125.5,"latitude":18.5,"depth":100,"resources":{"fuel":10}},
+    {"id":"partner","side":"green","longitude":125.503,"latitude":18.5,"depth":100,"resources":{"fuel":1}},
+    {"id":"unknown","side":"red","longitude":125.502,"latitude":18.5,"depth":100}
+  ],
+  "sideRelations": [
+    {"from":"blue","to":"green","status":"neutral"},
+    {"from":"blue","to":"red","status":"hostile"}
+  ],
+  "interactionRules": [
+    {"id":"fuel_transfer","kind":"resource_transfer","resource":"fuel"}
+  ],
+  "stateTransitions": [
+    {"from":"idle","request":"alert","to":"aware"}
+  ],
+  "behaviors": [
+    {"entity":"partner","tree":{"type":"sequence","id":"receive_then_alert","children":[
+      {"type":"contact_present"},
+      {"type":"emit_event","eventType":"mode_request","text":"alert"}
+    ]}}
+  ],
+  "events": [
+    {"type":"observe_contact","entity":"observer","text":"unknown","atUs":0,"rangeM":1000,"uncertaintyM":50,"ttlUs":10},
+    {"type":"relation_change","entity":"observer","toSide":"green","status":"friendly","shareContacts":true,"atUs":1},
+    {"type":"share_contact","entity":"observer","contactId":"contact-1","toSide":"green","atUs":2},
+    {"type":"behavior","entity":"partner","atUs":3},
+    {"type":"interaction","entity":"observer","rule":"fuel_transfer","target":"partner","amount":3,"atUs":3},
+    {"type":"relation_change","entity":"observer","toSide":"green","status":"hostile","atUs":4},
+    {"type":"share_contact","entity":"observer","contactId":"contact-1","toSide":"green","atUs":4},
+    {"type":"interaction","entity":"observer","rule":"fuel_transfer","target":"partner","amount":1,"atUs":4}
+  ]
+}

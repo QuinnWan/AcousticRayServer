@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 2,
+  "seed": 19,
+  "date": "annual",
+  "durationUs": 2,
+  "environmentTimeline": [
+    {"atUs":0,"date":"annual"},
+    {"atUs":1,"date":"01"}
+  ],
+  "entities": [
+    {"id":"observer","side":"blue","longitude":125.5,"latitude":18.5,"depth":100}
+  ],
+  "events": [
+    {"type":"observe_ocean","entity":"observer","atUs":0},
+    {"type":"observe_ocean","entity":"observer","atUs":1}
+  ]
+}

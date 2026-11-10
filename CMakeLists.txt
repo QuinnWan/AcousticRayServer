@@ -41,6 +41,12 @@ target_link_libraries(AcousticPresentation PUBLIC AcousticModels)
 add_library(SimulationCore STATIC
     src/simulation/core/SimulationCore.cpp
     src/simulation/core/SimulationBehavior.cpp
+    src/simulation/core/SimulationConditions.cpp
+    src/simulation/core/SimulationModelRegistry.cpp
+    src/simulation/core/SimulationMissions.cpp
+    src/simulation/core/SimulationGeometry.cpp
+    src/simulation/core/SimulationResources.cpp
+    src/simulation/core/SimulationInteractions.cpp
     src/simulation/core/SimulationPersistence.cpp)
 target_include_directories(SimulationCore PUBLIC src/simulation/core)
 add_library(SimulationAdapters STATIC src/simulation/adapters/SimulationModels.cpp)
@@ -73,6 +79,12 @@ target_link_libraries(SimulationHttp PUBLIC HttpCommon SimulationTasks)
 
 add_executable(SimulationRunner src/apps/SimulationRunner.cpp)
 target_link_libraries(SimulationRunner PRIVATE SimulationScenario)
+add_executable(SimulationAnalysis src/apps/SimulationAnalysis.cpp)
+target_link_libraries(SimulationAnalysis PRIVATE SimulationScenario)
+add_executable(SimulationBenchmark src/apps/SimulationBenchmark.cpp)
+target_link_libraries(SimulationBenchmark PRIVATE SimulationAdapters)
+add_executable(SimulationScenarioTool src/apps/SimulationScenarioTool.cpp)
+target_link_libraries(SimulationScenarioTool PRIVATE SimulationScenario)
 add_executable(OceanDataServer src/apps/OceanServerMain.cpp)
 target_link_libraries(OceanDataServer PRIVATE OceanHttp)
 option(BUILD_ACOUSTIC_SERVER "Build acoustic and terrain service" ON)
@@ -109,16 +121,52 @@ if(BUILD_TESTING)
     add_executable(SimulationTests tests/test_simulation.cpp)
     target_link_libraries(SimulationTests PRIVATE SimulationAdapters)
     add_test(NAME SimulationTests COMMAND SimulationTests)
+    add_executable(SimulationRegistryTests verification/test_simulation_registry.cpp)
+    target_link_libraries(SimulationRegistryTests PRIVATE SimulationScenario)
+    target_compile_definitions(SimulationRegistryTests PRIVATE
+        SIMULATION_REGISTRY_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p1_conditions.json"
+        SIMULATION_ENVIRONMENT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p1_environment.json"
+        OCEAN_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data/woa23")
+    add_test(NAME SimulationRegistryTests COMMAND SimulationRegistryTests)
     add_test(NAME SimulationResumeTests COMMAND ${Python3_EXECUTABLE}
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulation_resume.py
         $<TARGET_FILE:SimulationRunner>
         ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/first_phase.json)
+    add_test(NAME SimulationConditionsTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_conditions.py
+        $<TARGET_FILE:SimulationRunner>
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p1_conditions.json)
+    add_test(NAME SimulationAnalysisTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_analysis.py
+        $<TARGET_FILE:SimulationAnalysis> $<TARGET_FILE:SimulationRunner>
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p1_conditions.json)
+    add_test(NAME SimulationMissionsTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_missions.py
+        $<TARGET_FILE:SimulationRunner>
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p1_missions.json)
+    add_test(NAME SimulationBenchmarkTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_benchmark.py
+        $<TARGET_FILE:SimulationBenchmark>)
+    add_test(NAME SimulationScenarioToolTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_scenario_tool.py
+        $<TARGET_FILE:SimulationScenarioTool>
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/first_phase.json)
+    add_test(NAME SimulationResourcesTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_resources.py
+        $<TARGET_FILE:SimulationAnalysis> $<TARGET_FILE:SimulationRunner>
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p1_resources.json)
+    add_test(NAME SimulationMultisideTests COMMAND ${Python3_EXECUTABLE}
+        ${CMAKE_CURRENT_SOURCE_DIR}/verification/test_simulation_multiside.py
+        $<TARGET_FILE:SimulationRunner>
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/multiside_demo.json
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p0_closure.json)
     if(BUILD_ACOUSTIC_SERVER)
         add_test(NAME SimulationHttpTests COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_simulation_http.py
             $<TARGET_FILE:${PROJECT_NAME}> $<TARGET_FILE:SimulationRunner>
-            ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/first_phase.json)
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/first_phase.json
+        ${CMAKE_CURRENT_SOURCE_DIR}/scenarios/p0_closure.json)
         set_tests_properties(SimulationHttpTests PROPERTIES TIMEOUT 60)
     endif()
-    set_tests_properties(OceanNativeTests ModelTests ModelValidationTests AcousticHttpTests SimulationTests SimulationResumeTests PROPERTIES TIMEOUT 60)
+    set_tests_properties(OceanNativeTests ModelTests ModelValidationTests AcousticHttpTests SimulationTests SimulationRegistryTests SimulationResumeTests SimulationConditionsTests SimulationAnalysisTests SimulationMissionsTests SimulationBenchmarkTests SimulationScenarioToolTests SimulationResourcesTests SimulationMultisideTests PROPERTIES TIMEOUT 60)
 endif()

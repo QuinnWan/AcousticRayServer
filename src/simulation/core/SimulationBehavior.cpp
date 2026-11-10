@@ -63,7 +63,16 @@ void BehaviorModel::handle(const Event &event, const World &world,
   if (entity == world.end())
     throw std::out_of_range("Behavior entity not found");
   auto memory = entity->second.treeCursor;
-  BehaviorFrame frame{entity->second, context.now, out, memory};
+  Contacts visibleContacts;
+  auto side = context.situation.find(entity->second.side);
+  if (side != context.situation.end())
+    for (const auto &item : side->second)
+      if (item.second.expiresAt > context.now) {
+        auto contact = item.second;
+        contact.target.clear();
+        visibleContacts.emplace(item.first, std::move(contact));
+      }
+  BehaviorFrame frame{entity->second, visibleContacts, context.now, out, memory};
   auto status = tree->second->tick(frame);
   // 在事件提交时一次性写回行为游标和状态。
   out.change(event.entity,

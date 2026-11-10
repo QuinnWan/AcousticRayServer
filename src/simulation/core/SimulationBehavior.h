@@ -5,6 +5,7 @@ namespace simulation {
 enum class Status { Success, Failure, Running };
 struct BehaviorFrame {
   const Entity &entity;
+  const Contacts &contacts;
   Time now;
   Commands &commands;
   std::map<std::string, size_t> &cursor;

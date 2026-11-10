@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "seed": 101,
+  "date": "annual",
+  "durationUs": 2,
+  "entities": [
+    {"id":"observer","side":"blue","longitude":125.5,"latitude":18.5,"depth":100,"resources":{"supply":10}},
+    {"id":"support","side":"blue","longitude":125.501,"latitude":18.5,"depth":100,"resources":{"supply":2}},
+    {"id":"unknown","side":"red","longitude":125.502,"latitude":18.5,"depth":100},
+    {"id":"partner","side":"green","longitude":125.503,"latitude":18.5,"depth":100}
+  ],
+  "sideRelations": [
+    {"from":"blue","to":"green","status":"friendly","shareContacts":true},
+    {"from":"blue","to":"red","status":"hostile"}
+  ],
+  "stateTransitions": [
+    {"from":"idle","request":"alert","to":"aware"}
+  ],
+  "behaviors": [{
+    "entity":"observer",
+    "tree":{"type":"sequence","id":"contact_then_transfer","children":[
+      {"type":"contact_present"},
+      {"type":"emit_event","eventType":"transfer_supply","text":"support","amount":4}
+    ]}
+  }, {
+    "entity":"partner",
+    "tree":{"type":"sequence","id":"shared_contact_response","children":[
+      {"type":"contact_present"},
+      {"type":"emit_event","eventType":"mode_request","text":"alert"}
+    ]}
+  }],
+  "events": [
+    {"type":"observe_contact","entity":"observer","text":"unknown","atUs":0,"rangeM":1000,"uncertaintyM":50,"ttlUs":10},
+    {"type":"behavior","entity":"observer","atUs":1},
+    {"type":"behavior","entity":"partner","atUs":1}
+  ]
+}

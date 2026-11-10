@@ -6,9 +6,10 @@
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| `POST` | `/api/simulations` | 创建任务。请求体传 `{"scenarioFile":"first_phase.json"}` 或 `{"scenario":{...}}` |
+| `POST` | `/api/simulations` | 创建任务；响应一次性返回管理与各阵营能力凭证 |
 | `GET` | `/api/simulations` | 查询任务列表 |
-| `GET` | `/api/simulations/{id}` | 查询状态、仿真时刻、事件数和实体快照 |
+| `GET` | `/api/simulations/{id}` | 管理凭证查询完整实体真值 |
+| `GET` | `/api/simulations/{id}/sides/{side}` | 对应阵营凭证查询自有实体与脱敏轨迹 |
 | `POST` | `/api/simulations/{id}/run` | 后台运行到 `{"untilUs":2000000}`；空请求体表示运行到想定结束 |
 | `POST` | `/api/simulations/{id}/pause` | 请求暂停，当前事件安全中断后生效 |
 | `POST` | `/api/simulations/{id}/step` | 在已创建或暂停状态处理下一个仿真时刻 |
@@ -17,7 +18,9 @@
 
 `run` 和运行中的 `pause`、`stop` 返回 202，表示请求已接收；通过状态接口确认最终状态。状态和列表读取最近一次已提交的快照，模型正在计算时也可查询，快照可能暂时落后于实际计算进度。任务状态有 `created`、`running`、`paused`、`completed`、`stopped` 和 `failed`。默认最多同时运行两个任务，每个任务按 1,000,000 仿真微秒提交一次。任务之间各有独立引擎、随机流、事件队列和检查点。
 
-想定 v1 的事件类型限定为 `motion`、`observe_ocean`、`observe_acoustic`、`behavior`、`mode_request`。时间字段必须是非负整数微秒；`motionStepUs` 指定运动模型步长，周期运动事件的 `intervalUs` 必须与之相同。`observe_acoustic` 的 `rangeM` 单位为米，取值为 `(0,100000]`。未知事件、越过想定时长的初始事件及重复状态转换会在创建时拒绝。
+除创建和任务摘要列表外，完整查询、控制及事件日志接口都要求 `Authorization: Bearer ADMIN_TOKEN`。阵营接口只接受该阵营令牌，不接受管理令牌或其他阵营令牌。缺失或错误凭证返回 403。令牌随任务持久化；创建响应中的 `capabilities.adminToken` 与 `capabilities.sideTokens` 应由调用方保存，普通状态接口不会再次返回。任务目录限制为当前用户访问，并包含凭证；部署时需保护任务目录与 HTTP 传输。旧版清单在首次重启时生成新凭证，管理员可从受保护的任务目录 `manifest.json` 读取。
+
+想定 v1 支持运动、海洋和声学观测、行为、状态转换及[多方推演事件](SIMULATION_MULTI_SIDE.md)。时间字段必须是非负整数微秒；`motionStepUs` 指定运动模型步长，周期运动事件的 `intervalUs` 必须与之相同。`observe_acoustic` 的 `rangeM` 单位为米，取值为 `(0,100000]`。未知事件、越过想定时长的初始事件及重复状态转换会在创建时拒绝。
 
 ```sh
 curl -X POST http://127.0.0.1:8080/api/simulations \
@@ -25,8 +28,12 @@ curl -X POST http://127.0.0.1:8080/api/simulations \
   -d '{"scenarioFile":"first_phase.json"}'
 
 curl -X POST http://127.0.0.1:8080/api/simulations/TASK_ID/run \
+  -H 'Authorization: Bearer ADMIN_TOKEN' \
   -H 'Content-Type: application/json' \
   -d '{"untilUs":2000000}'
+
+curl http://127.0.0.1:8080/api/simulations/TASK_ID/sides/blue \
+  -H 'Authorization: Bearer BLUE_SIDE_TOKEN'
 ```
 
 每个任务目录包含 `scenario.json`、`checkpoint.bin`、`events.jsonl` 和 `manifest.json`。提交时先追加事件记录，再替换检查点；重启时依据检查点的事件数裁掉未确认的日志尾部。服务异常退出时，原为 `running` 的任务恢复为 `paused`，可继续运行。单个损坏任务显示为 `failed`，不会阻止其他任务或原有接口启动。任务身份由想定内容、模型版本标识及专业数据文件路径、大小和修改时间组成；恢复时不接受身份不一致的数据。

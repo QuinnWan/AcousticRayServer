@@ -1,5 +1,6 @@
 #include "SimulationTaskManager.h"
 #include "SimulationPersistence.h"
+#include <array>
 #include <cpl_json.h>
 #include <fstream>
 #include <iomanip>
@@ -20,6 +21,43 @@ std::string newId() {
   for (int i = 0; i < 16; ++i)
     output << std::setw(2) << (random() & 0xff);
   return output.str();
+}
+// 生成 256 位任务能力凭证，返回仅含小写十六进制字符的文本。
+std::string newToken() {
+  std::array<unsigned char, 32> bytes{};
+#if defined(__unix__) || defined(__APPLE__)
+  std::ifstream entropy("/dev/urandom", std::ios::binary);
+  entropy.read(reinterpret_cast<char *>(bytes.data()), bytes.size());
+  if (!entropy)
+    throw std::runtime_error("Cannot read operating system entropy");
+#else
+  std::random_device random;
+  for (auto &byte : bytes)
+    byte = static_cast<unsigned char>(random());
+#endif
+  std::ostringstream output;
+  output << std::hex << std::setfill('0');
+  for (auto byte : bytes)
+    output << std::setw(2) << unsigned(byte);
+  return output.str();
+}
+// 检查持久化凭证格式，拒绝截断或异常字符。
+bool validToken(const std::string &token) {
+  if (token.size() != 64)
+    return false;
+  for (char c : token)
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
+      return false;
+  return true;
+}
+// 以固定长度逐字节比较凭证，避免根据首个不同字符提前退出。
+bool tokenEquals(const std::string &expected, const std::string &actual) {
+  if (!validToken(expected) || actual.size() != expected.size())
+    return false;
+  unsigned char difference = 0;
+  for (size_t i = 0; i < expected.size(); ++i)
+    difference |= static_cast<unsigned char>(expected[i] ^ actual[i]);
+  return difference == 0;
 }
 // 拒绝非服务生成格式的目录名，防止恢复时越过任务目录边界。
 bool validId(const std::string &id) {
@@ -51,6 +89,10 @@ std::string eventLine(const Event &event, size_t cursor) {
   result.Add("type", event.type);
   result.Add("entity", event.entity);
   result.Add("text", event.text);
+  CPLJSONObject labels;
+  for (const auto &entry : event.labels)
+    labels.Add(entry.first, entry.second);
+  result.Add("labels", labels);
   CPLJSONObject numbers;
   for (const auto &entry : event.numbers)
     numbers.Add(entry.first, entry.second);
@@ -125,6 +167,12 @@ struct SimulationTaskManager::Task {
     published = {id, TaskState::Created, scenario.engine.now(),
                  scenario.duration, 0, scenario.engine.journalCount(), {},
                  scenario.engine.world()};
+    credentials.adminToken = newToken();
+    for (const auto &entry : scenario.engine.world())
+      if (!credentials.sideTokens.count(entry.second.side))
+        credentials.sideTokens.emplace(entry.second.side, newToken());
+    for (const auto &entry : credentials.sideTokens)
+      publishedViews.emplace(entry.first, scenario.engine.view(entry.first));
   }
   std::string id;
   fs::path directory;
@@ -133,6 +181,8 @@ struct SimulationTaskManager::Task {
   mutable std::mutex controlMutex; // 与模型计算无关的控制请求。
   mutable std::mutex snapshotMutex; // 最近一次已提交的只读状态。
   TaskInfo published;
+  std::map<std::string, SideView> publishedViews;
+  TaskCredentials credentials;
   std::thread worker;
   std::atomic<TaskState> state{TaskState::Created};
   // 模型工作线程只原子读取；写入和状态决策仍由 controlMutex 串行化。
@@ -157,17 +207,40 @@ SimulationTaskManager::SimulationTaskManager(fs::path directory,
       continue;
     const auto id = entry.path().filename().string();
     try {
+      fs::permissions(entry.path(), fs::perms::owner_all,
+                      fs::perm_options::replace);
       CPLJSONDocument manifest;
       if (!manifest.Load((entry.path() / "manifest.json").string()))
         throw std::runtime_error("Invalid task manifest");
       auto root = manifest.GetRoot();
-      if (root.GetInteger("version") != 1 || root.GetString("id") != id)
+      auto version = root.GetInteger("version");
+      if ((version != 1 && version != 2) || root.GetString("id") != id)
         throw std::runtime_error("Task manifest version or ID mismatch");
       auto scenario = loadScenario(entry.path() / "scenario.json");
       auto checkpoint = loadCheckpoint(entry.path() / "checkpoint.bin",
                                        scenario.identity);
       reconcileEvents(entry.path() / "events.jsonl", checkpoint.journalSize);
       auto task = std::make_shared<Task>(id, entry.path(), std::move(scenario));
+      if (version == 2) {
+        task->credentials.adminToken = root.GetString("adminToken");
+        if (!validToken(task->credentials.adminToken))
+          throw std::runtime_error("Invalid task admin credential");
+        task->credentials.sideTokens.clear();
+        auto sides = root.GetObj("sideTokens");
+        if (sides.GetType() != CPLJSONObject::Type::Object)
+          throw std::runtime_error("Invalid task side credentials");
+        for (const auto &value : sides.GetChildren()) {
+          auto token = sides.GetString(value.GetName());
+          if (value.GetType() != CPLJSONObject::Type::String ||
+              !validToken(token) ||
+              !task->credentials.sideTokens
+                   .emplace(value.GetName(), token).second)
+            throw std::runtime_error("Invalid task side credential");
+        }
+        for (const auto &entity : task->scenario.engine.world())
+          if (!task->credentials.sideTokens.count(entity.second.side))
+            throw std::runtime_error("Missing task side credential");
+      }
       task->scenario.engine.restore(checkpoint);
       task->target = root.GetLong("targetUs", 0);
       if (task->target < 0 || task->target > task->scenario.duration)
@@ -175,7 +248,7 @@ SimulationTaskManager::SimulationTaskManager(fs::path directory,
       task->error = root.GetString("error");
       auto state = parseState(root.GetString("state"));
       task->state = state == TaskState::Running ? TaskState::Paused : state;
-      if (state == TaskState::Running)
+      if (state == TaskState::Running || version == 1)
         writeManifest(*task);
       publish(*task);
       tasks_.emplace(id, task);
@@ -222,6 +295,8 @@ std::string SimulationTaskManager::create(const std::string &scenarioJson) {
     taskDirectory = directory_ / id;
   } while (!fs::create_directory(taskDirectory));
   try {
+    fs::permissions(taskDirectory, fs::perms::owner_all,
+                    fs::perm_options::replace);
     atomicText(taskDirectory / "scenario.json", scenarioJson);
     auto scenario = loadScenario(taskDirectory / "scenario.json");
     auto task = std::make_shared<Task>(id, taskDirectory, std::move(scenario));
@@ -241,6 +316,34 @@ std::string SimulationTaskManager::create(const std::string &scenarioJson) {
     fs::remove_all(taskDirectory, ignored);
     throw;
   }
+}
+// 返回新任务的管理和阵营凭证，仅由创建响应调用。
+TaskCredentials SimulationTaskManager::credentials(const std::string &id) const {
+  return find(id)->credentials;
+}
+// 校验管理令牌以保护完整真值与控制操作。
+void SimulationTaskManager::authorizeAdmin(const std::string &id,
+                                           const std::string &token) const {
+  auto task = find(id);
+  if (!tokenEquals(task->credentials.adminToken, token))
+    throw TaskUnauthorized("Task admin credential required");
+}
+// 从已发布快照返回阵营可见状态，不读取运行中的引擎。
+SideTaskInfo SimulationTaskManager::sideInfo(
+    const std::string &id, const std::string &side,
+    const std::string &token) const {
+  auto task = find(id);
+  auto credential = task->credentials.sideTokens.find(side);
+  if (credential == task->credentials.sideTokens.end() ||
+      !tokenEquals(credential->second, token))
+    throw TaskUnauthorized("Side credential required");
+  std::lock_guard<std::mutex> guard(task->snapshotMutex);
+  const auto &saved = task->published;
+  auto view = task->publishedViews.find(side);
+  if (view == task->publishedViews.end())
+    throw std::runtime_error("Missing published side view");
+  return {saved.id, saved.state, saved.now, saved.duration,
+          saved.eventCount, view->second};
 }
 
 // 复制状态快照，避免向调用方暴露运行中的可变世界。
@@ -282,8 +385,12 @@ void SimulationTaskManager::publish(Task &task) const {
                 task.scenario.duration, task.target,
                 task.scenario.engine.journalCount(), task.error,
                 task.scenario.engine.world()};
+  std::map<std::string, SideView> views;
+  for (const auto &entry : task.credentials.sideTokens)
+    views.emplace(entry.first, task.scenario.engine.view(entry.first));
   std::lock_guard<std::mutex> guard(task.snapshotMutex);
   task.published = std::move(next);
+  task.publishedViews = std::move(views);
 }
 
 // 将本段事件先写入日志，随后替换检查点和任务元数据。
@@ -310,11 +417,16 @@ void SimulationTaskManager::commit(Task &task) {
 // 以原子替换记录任务状态、目标和错误信息。
 void SimulationTaskManager::writeManifest(const Task &task) const {
   CPLJSONObject manifest;
-  manifest.Add("version", 1);
+  manifest.Add("version", 2);
   manifest.Add("id", task.id);
   manifest.Add("state", taskStateName(task.state.load()));
   manifest.Add("targetUs", GInt64(task.target));
   manifest.Add("error", task.error);
+  manifest.Add("adminToken", task.credentials.adminToken);
+  CPLJSONObject sides;
+  for (const auto &entry : task.credentials.sideTokens)
+    sides.Add(entry.first, entry.second);
+  manifest.Add("sideTokens", sides);
   atomicText(task.directory / "manifest.json",
              manifest.Format(CPLJSONObject::PrettyFormat::Plain));
 }

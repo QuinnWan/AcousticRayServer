@@ -1,6 +1,9 @@
 #pragma once
 #include "SimulationCore.h"
+#include "SimulationModelRegistry.h"
 #include <filesystem>
+#include <functional>
+#include <optional>
 #include <string>
 
 namespace simulation {
@@ -13,5 +16,7 @@ struct Scenario {
 };
 
 // 加载并校验想定，同时装配推演模型和初始事件。
-Scenario loadScenario(const std::filesystem::path &path);
+Scenario loadScenario(const std::filesystem::path &path,
+                      std::optional<uint64_t> seedOverride = std::nullopt,
+                      const std::function<void(ModelRegistry &)> &configureModels = {});
 } // namespace simulation

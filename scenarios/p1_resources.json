@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "seed": 81,
+  "date": "annual",
+  "durationUs": 3000000,
+  "entityTypes": [
+    {"name":"platform","fields":[
+      {"component":"resources","name":"fuel","minimum":0,"maximum":10}
+    ]}
+  ],
+  "entities": [
+    {"id":"carrier","kind":"platform","side":"blue","longitude":125.5,"latitude":18.5,"depth":100,"resources":{"fuel":5}},
+    {"id":"escort","kind":"platform","side":"blue","longitude":125.501,"latitude":18.5,"depth":100,"resources":{"fuel":2}}
+  ],
+  "relationships": [
+    {"from":"carrier","to":"escort","role":"escort"}
+  ],
+  "resourceFlows": [
+    {"id":"carrier_fuel","entity":"carrier","resource":"fuel",
+     "ratePerSecond":-2,"floor":1,"ceiling":10,
+     "firstUs":1000000,"intervalUs":1000000}
+  ]
+}

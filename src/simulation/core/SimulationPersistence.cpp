@@ -1,4 +1,5 @@
 #include "SimulationPersistence.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -127,9 +128,14 @@ void writeEvent(Writer &out, const Event &event) {
   out.string(event.entity);
   writeNumbers(out, event.numbers);
   out.string(event.text);
+  out.integer(event.labels.size());
+  for (const auto &entry : event.labels) {
+    out.string(entry.first);
+    out.string(entry.second);
+  }
 }
 // 解码事件并校验优先级范围。
-Event readEvent(Reader &in) {
+Event readEvent(Reader &in, uint64_t version) {
   Event event;
   event.at = in.signedInteger();
   auto priority = in.signedInteger();
@@ -143,11 +149,21 @@ Event readEvent(Reader &in) {
   event.entity = in.string();
   event.numbers = readNumbers(in);
   event.text = in.string();
+  if (version >= 5) {
+    auto count = in.count();
+    for (size_t i = 0; i < count; ++i) {
+      auto key = in.string(), value = in.string();
+      if (key.empty() || !event.labels.emplace(key, value).second)
+        throw std::invalid_argument("Invalid checkpoint event label");
+    }
+  }
   return event;
 }
 // 序列化实体状态、组件和观测。
 void writeEntity(Writer &out, const Entity &entity) {
   out.string(entity.id);
+  out.string(entity.side);
+  out.string(entity.kind);
   out.real(entity.position.longitude);
   out.real(entity.position.latitude);
   out.real(entity.position.depth);
@@ -167,11 +183,20 @@ void writeEntity(Writer &out, const Entity &entity) {
     out.integer(cursor.second);
   }
   writeNumbers(out, entity.observations);
+  out.integer(entity.relationships.size());
+  for (const auto &relation : entity.relationships) {
+    out.string(relation.first);
+    out.string(relation.second);
+  }
 }
 // 解码实体并拒绝重复组件或游标。
-Entity readEntity(Reader &in) {
+Entity readEntity(Reader &in, uint64_t version) {
   Entity entity;
   entity.id = in.string();
+  if (version >= 2)
+    entity.side = in.string();
+  if (version >= 6)
+    entity.kind = in.string();
   entity.position = {in.real(), in.real(), in.real()};
   entity.eastMetersPerSecond = in.real();
   entity.northMetersPerSecond = in.real();
@@ -192,6 +217,15 @@ Entity readEntity(Reader &in) {
       throw std::invalid_argument("Duplicate checkpoint cursor");
   }
   entity.observations = readNumbers(in);
+  if (version >= 7) {
+    auto count = in.count();
+    for (size_t i = 0; i < count; ++i) {
+      auto role = in.string(), target = in.string();
+      if (role.empty() || target.empty() ||
+          !entity.relationships.emplace(role, target).second)
+        throw std::invalid_argument("Invalid checkpoint relationship");
+    }
+  }
   return entity;
 }
 // 按固定字段顺序写入检查点，避免依赖进程内对象布局。
@@ -202,12 +236,41 @@ std::string encode(const Checkpoint &state, const std::string &identity) {
   out.integer(state.nextSequence);
   out.integer(state.journalSize);
   out.integer(state.nextPeriodic);
+  out.integer(state.nextContactId);
   std::ostringstream random;
   random << state.random;
   out.string(random.str());
   out.integer(state.world.size());
   for (const auto &entry : state.world)
     writeEntity(out, entry.second);
+  out.integer(state.relations.size());
+  for (const auto &entry : state.relations) {
+    out.string(entry.first.first);
+    out.string(entry.first.second);
+    out.integer(uint64_t(entry.second.disposition));
+    out.integer(entry.second.shareContacts ? 1 : 0);
+  }
+  out.integer(state.situation.size());
+  for (const auto &side : state.situation) {
+    out.string(side.first);
+    out.integer(side.second.size());
+    for (const auto &entry : side.second) {
+      const auto &contact = entry.second;
+      out.string(contact.id);
+      out.string(contact.target);
+      out.string(contact.source);
+      out.string(contact.originSide);
+      out.real(contact.estimate.longitude);
+      out.real(contact.estimate.latitude);
+      out.real(contact.estimate.depth);
+      out.signedInteger(contact.observedAt);
+      out.signedInteger(contact.expiresAt);
+      out.real(contact.uncertaintyMeters);
+      out.integer(contact.observationCount);
+      out.real(contact.eastMetersPerSecond);
+      out.real(contact.northMetersPerSecond);
+    }
+  }
   auto pending = state.pending;
   out.integer(pending.size());
   while (!pending.empty()) {
@@ -225,7 +288,8 @@ std::string encode(const Checkpoint &state, const std::string &identity) {
   return out.bytes();
 }
 // 校验文件内容并重建可直接交给 Engine::restore 的状态。
-Checkpoint decode(const std::string &payload, const std::string &identity) {
+Checkpoint decode(const std::string &payload, const std::string &identity,
+                  uint64_t version) {
   Reader in(payload);
   if (in.string() != identity)
     throw std::invalid_argument("Checkpoint scenario or data identity mismatch");
@@ -237,19 +301,92 @@ Checkpoint decode(const std::string &payload, const std::string &identity) {
     throw std::invalid_argument("Checkpoint event count overflow");
   state.journalSize = size_t(journalSize);
   state.nextPeriodic = in.integer();
+  if (version >= 2)
+    state.nextContactId = in.integer();
   std::istringstream random(in.string());
   if (!(random >> state.random))
     throw std::invalid_argument("Invalid checkpoint random state");
   auto entityCount = in.count();
   for (size_t i = 0; i < entityCount; ++i) {
-    auto entity = readEntity(in);
+    auto entity = readEntity(in, version);
     auto id = entity.id;
-    if (id.empty() || !state.world.emplace(id, std::move(entity)).second)
+    if (id.empty() || entity.side.empty() ||
+        !state.world.emplace(id, std::move(entity)).second)
       throw std::invalid_argument("Duplicate or empty checkpoint entity");
+  }
+  if (version >= 3) {
+    auto relationCount = in.count();
+    auto known = [&](const std::string &side) {
+      return std::any_of(state.world.begin(), state.world.end(),
+                         [&](const auto &entry) {
+                           return entry.second.side == side;
+                         });
+    };
+    for (size_t i = 0; i < relationCount; ++i) {
+      auto from = in.string(), to = in.string();
+      auto status = in.integer(), share = in.integer();
+      if (from == to || !known(from) || !known(to) || status > 2 || share > 1 ||
+          (share && status != uint64_t(Disposition::Friendly)) ||
+          !state.relations
+               .emplace(std::make_pair(from, to),
+                        SideRelation{Disposition(status), share == 1})
+               .second)
+        throw std::invalid_argument("Invalid checkpoint side relation");
+    }
+  }
+  if (version >= 2) {
+    auto sideCount = in.count();
+    for (size_t i = 0; i < sideCount; ++i) {
+      auto side = in.string();
+      bool knownSide = std::any_of(state.world.begin(), state.world.end(),
+                                   [&](const auto &entity) {
+                                     return entity.second.side == side;
+                                   });
+      if (!knownSide || !state.situation.emplace(side, Contacts{}).second)
+        throw std::invalid_argument("Duplicate or empty checkpoint side");
+      auto &contacts = state.situation.at(side);
+      auto contactCount = in.count();
+      for (size_t j = 0; j < contactCount; ++j) {
+        Contact contact;
+        contact.id = in.string();
+        contact.target = in.string();
+        contact.source = in.string();
+        if (version >= 3)
+          contact.originSide = in.string();
+        contact.estimate = {in.real(), in.real(), in.real()};
+        contact.observedAt = in.signedInteger();
+        contact.expiresAt = in.signedInteger();
+        contact.uncertaintyMeters = in.real();
+        if (version >= 4) {
+          contact.observationCount = in.integer();
+          contact.eastMetersPerSecond = in.real();
+          contact.northMetersPerSecond = in.real();
+        }
+        auto source = state.world.find(contact.source);
+        auto contactId = contact.id;
+        if (version < 3 && source != state.world.end())
+          contact.originSide = source->second.side;
+        // 已共享的信息不会因关系后续撤销而消失；授权在事件提交时校验。
+        bool validOrigin = source != state.world.end() &&
+                           source->second.side == contact.originSide;
+        if (contact.id.empty() || contact.target.empty() ||
+            !validOrigin || !state.world.count(contact.target) ||
+            contact.observationCount == 0 ||
+            contact.estimate.longitude < -180 ||
+            contact.estimate.longitude > 180 ||
+            contact.estimate.latitude < -85 ||
+            contact.estimate.latitude > 85 || contact.estimate.depth < 0 ||
+            contact.observedAt < 0 || contact.observedAt > state.now ||
+            contact.expiresAt <= contact.observedAt ||
+            contact.uncertaintyMeters < 0 ||
+            !contacts.emplace(contactId, std::move(contact)).second)
+          throw std::invalid_argument("Invalid checkpoint contact");
+      }
+    }
   }
   auto eventCount = in.count();
   for (size_t i = 0; i < eventCount; ++i) {
-    auto event = readEvent(in);
+    auto event = readEvent(in, version);
     if (event.at < state.now || event.type.empty() ||
         !state.world.count(event.entity) ||
         event.sequence >= state.nextSequence)
@@ -283,7 +420,7 @@ void saveCheckpoint(const std::filesystem::path &path, const Checkpoint &state,
   if (payload.size() > maxPayload)
     throw std::invalid_argument("Checkpoint exceeds size limit");
   Writer header;
-  header.integer(1);
+  header.integer(7);
   header.integer(payload.size());
   header.integer(checksum(payload));
   auto temporary = path;
@@ -321,7 +458,8 @@ Checkpoint loadCheckpoint(const std::filesystem::path &path,
   if (!input)
     throw std::invalid_argument("Truncated checkpoint header");
   Reader header(headerBytes);
-  if (header.integer() != 1)
+  auto version = header.integer();
+  if (version < 1 || version > 7)
     throw std::invalid_argument("Unsupported checkpoint version");
   auto size = header.integer();
   auto expectedChecksum = header.integer();
@@ -332,6 +470,6 @@ Checkpoint loadCheckpoint(const std::filesystem::path &path,
   if (!input || input.peek() != std::char_traits<char>::eof() ||
       checksum(payload) != expectedChecksum)
     throw std::invalid_argument("Checkpoint integrity check failed");
-  return decode(payload, scenarioIdentity);
+  return decode(payload, scenarioIdentity, version);
 }
 } // namespace simulation

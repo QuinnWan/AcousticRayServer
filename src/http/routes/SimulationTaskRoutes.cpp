@@ -15,6 +15,8 @@ void withTaskErrors(httplib::Response &response, Action &&action) {
     action();
   } catch (const simulation::TaskCapacityError &error) {
     httpSupport::sendError(response, 503, error.what());
+  } catch (const simulation::TaskUnauthorized &error) {
+    httpSupport::sendError(response, 403, error.what());
   } catch (const std::invalid_argument &error) {
     httpSupport::sendError(response, 400, error.what());
   } catch (const simulation::TaskNotFound &error) {
@@ -26,6 +28,18 @@ void withTaskErrors(httplib::Response &response, Action &&action) {
   } catch (const std::exception &error) {
     httpSupport::sendError(response, 500, error.what());
   }
+}
+// 从 Authorization 请求头读取任务能力凭证，不接受 URL 参数中的令牌。
+std::string bearerToken(const httplib::Request &request) {
+  auto value = request.get_header_value("Authorization");
+  if (value.size() != 71 || value.substr(0, 7) != "Bearer ")
+    throw simulation::TaskUnauthorized("Bearer credential required");
+  return value.substr(7);
+}
+// 对完整世界与任务控制接口验证管理凭证。
+void requireAdmin(const httplib::Request &request,
+                  const std::shared_ptr<simulation::SimulationTaskManager> &tasks) {
+  tasks->authorizeAdmin(request.matches[1].str(), bearerToken(request));
 }
 // 解析 JSON 对象请求体，并按接口约定决定是否接受空体。
 CPLJSONObject requestObject(const httplib::Request &request, bool emptyOk) {
@@ -101,7 +115,12 @@ CPLJSONObject taskJson(const TaskInfo &info, bool includeWorld) {
       const auto &entity = entry.second;
       CPLJSONObject item;
       item.Add("id", entity.id);
+      item.Add("kind", entity.kind);
       item.Add("mode", entity.mode);
+      CPLJSONObject relationships;
+      for (const auto &relation : entity.relationships)
+        relationships.Add(relation.first, relation.second);
+      item.Add("relationships", relationships);
       item.Add("longitude", entity.position.longitude);
       item.Add("latitude", entity.position.latitude);
       item.Add("depth", entity.position.depth);
@@ -114,6 +133,60 @@ CPLJSONObject taskJson(const TaskInfo &info, bool includeWorld) {
     }
     result.Add("entities", entities);
   }
+  return result;
+}
+// 只序列化本阵营实体与已脱敏的接触轨迹。
+CPLJSONObject sideJson(const simulation::SideTaskInfo &info) {
+  CPLJSONObject result;
+  result.Add("id", info.id);
+  result.Add("state", simulation::taskStateName(info.state));
+  result.Add("nowUs", GInt64(info.now));
+  result.Add("durationUs", GInt64(info.duration));
+  result.Add("eventCount", GInt64(info.eventCount));
+  CPLJSONArray entities;
+  for (const auto &entry : info.view.ownEntities) {
+    const auto &entity = entry.second;
+    CPLJSONObject item;
+    item.Add("id", entity.id);
+    item.Add("kind", entity.kind);
+    item.Add("side", entity.side);
+    item.Add("mode", entity.mode);
+    CPLJSONObject relationships;
+    for (const auto &relation : entity.relationships)
+      relationships.Add(relation.first, relation.second);
+    item.Add("relationships", relationships);
+    item.Add("longitude", entity.position.longitude);
+    item.Add("latitude", entity.position.latitude);
+    item.Add("depth", entity.position.depth);
+    item.Add("observations", numberMap(entity.observations));
+    CPLJSONObject resources;
+    auto found = entity.components.find("resources");
+    if (found != entity.components.end())
+      for (const auto &value : found->second)
+        resources.Add(value.first, value.second);
+    item.Add("resources", resources);
+    entities.Add(item);
+  }
+  result.Add("entities", entities);
+  CPLJSONArray contacts;
+  for (const auto &entry : info.view.contacts) {
+    const auto &contact = entry.second;
+    CPLJSONObject item;
+    item.Add("id", contact.id);
+    item.Add("source", contact.source);
+    item.Add("originSide", contact.originSide);
+    item.Add("longitude", contact.estimate.longitude);
+    item.Add("latitude", contact.estimate.latitude);
+    item.Add("depth", contact.estimate.depth);
+    item.Add("observedAtUs", GInt64(contact.observedAt));
+    item.Add("expiresAtUs", GInt64(contact.expiresAt));
+    item.Add("uncertaintyM", contact.uncertaintyMeters);
+    item.Add("observationCount", GInt64(contact.observationCount));
+    item.Add("eastMetersPerSecond", contact.eastMetersPerSecond);
+    item.Add("northMetersPerSecond", contact.northMetersPerSecond);
+    contacts.Add(item);
+  }
+  result.Add("contacts", contacts);
   return result;
 }
 } // namespace
@@ -140,6 +213,14 @@ void registerSimulationTaskRoutes(
                                : scenarioFromFile(scenarioDirectory, file.ToString());
       auto id = tasks->create(source);
       auto result = taskJson(tasks->info(id), true);
+      auto credentials = tasks->credentials(id);
+      CPLJSONObject access;
+      access.Add("adminToken", credentials.adminToken);
+      CPLJSONObject sides;
+      for (const auto &entry : credentials.sideTokens)
+        sides.Add(entry.first, entry.second);
+      access.Add("sideTokens", sides);
+      result.Add("capabilities", access);
       response.set_header("Location", "/api/simulations/" + id);
       httpSupport::sendJson(response, 201, result);
     });
@@ -161,14 +242,26 @@ void registerSimulationTaskRoutes(
   server.Get(base, [tasks](const httplib::Request &request,
                            httplib::Response &response) {
     withTaskErrors(response, [&] {
+      requireAdmin(request, tasks);
       httpSupport::sendJson(response, 200,
                             taskJson(tasks->info(request.matches[1]), true));
+    });
+  });
+  // 仅凭指定阵营令牌读取该方最近提交的态势。
+  server.Get(base + R"(/sides/([A-Za-z0-9_]{1,64}))",
+             [tasks](const httplib::Request &request,
+                     httplib::Response &response) {
+    withTaskErrors(response, [&] {
+      auto info = tasks->sideInfo(request.matches[1].str(),
+                                  request.matches[2].str(), bearerToken(request));
+      httpSupport::sendJson(response, 200, sideJson(info));
     });
   });
   // 接收运行目标并启动后台推进。
   server.Post(base + "/run", [tasks](const httplib::Request &request,
                                       httplib::Response &response) {
     withTaskErrors(response, [&] {
+      requireAdmin(request, tasks);
       const auto id = request.matches[1].str();
       auto body = requestObject(request, true);
       auto target = body.GetObj("untilUs");
@@ -184,6 +277,7 @@ void registerSimulationTaskRoutes(
   server.Post(base + "/pause", [tasks](const httplib::Request &request,
                                         httplib::Response &response) {
     withTaskErrors(response, [&] {
+      requireAdmin(request, tasks);
       const auto id = request.matches[1].str();
       tasks->pause(id);
       httpSupport::sendJson(response, 202, taskJson(tasks->info(id, false), false));
@@ -193,6 +287,7 @@ void registerSimulationTaskRoutes(
   server.Post(base + "/step", [tasks](const httplib::Request &request,
                                        httplib::Response &response) {
     withTaskErrors(response, [&] {
+      requireAdmin(request, tasks);
       const auto id = request.matches[1].str();
       tasks->step(id);
       httpSupport::sendJson(response, 200, taskJson(tasks->info(id), true));
@@ -202,6 +297,7 @@ void registerSimulationTaskRoutes(
   server.Post(base + "/stop", [tasks](const httplib::Request &request,
                                        httplib::Response &response) {
     withTaskErrors(response, [&] {
+      requireAdmin(request, tasks);
       const auto id = request.matches[1].str();
       tasks->stop(id);
       httpSupport::sendJson(response, 202, taskJson(tasks->info(id, false), false));
@@ -211,6 +307,7 @@ void registerSimulationTaskRoutes(
   server.Get(base + "/events", [tasks](const httplib::Request &request,
                                         httplib::Response &response) {
     withTaskErrors(response, [&] {
+      requireAdmin(request, tasks);
       auto page = tasks->events(request.matches[1],
                                 pageNumber(request, "cursor", 0),
                                 pageNumber(request, "limit", 100));

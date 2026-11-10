@@ -45,3 +45,5 @@ ctest --test-dir build-debug --output-on-failure
 `SimulationRunner` 分段推进并输出后释放事件记录。事件记录仅保存事件，不再复制每次提交后的整个世界状态；全局事件计数仍持续累加。标准输出在恢复后只包含本次进程执行的新事件。若要留存完整事件流，应将各次运行的输出写入外部日志系统。
 
 当前身份校验依赖数据文件的路径、大小和修改时间，不能检测保留这些属性的内容替换；正式归档应增加内容摘要或不可变数据版本标识。HTTP 推演任务服务见 [SIMULATION_TASKS.md](SIMULATION_TASKS.md)。物理模型的误差基准和长期性能基准仍需继续建设。
+
+后续增加的阵营视图、接触记录和跨实体资源裁决见 [SIMULATION_MULTI_SIDE.md](SIMULATION_MULTI_SIDE.md)。

@@ -29,6 +29,21 @@ struct EventPage {
   size_t total = 0;
   std::vector<std::string> records; // 经校验的 JSON 事件记录。
 };
+struct TaskCredentials {
+  std::string adminToken;
+  std::map<std::string, std::string> sideTokens;
+};
+struct SideTaskInfo {
+  std::string id;
+  TaskState state = TaskState::Created;
+  Time now = 0;
+  Time duration = 0;
+  size_t eventCount = 0;
+  SideView view;
+};
+struct TaskUnauthorized : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
 struct TaskCapacityError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
@@ -47,6 +62,13 @@ public:
   SimulationTaskManager &operator=(const SimulationTaskManager &) = delete;
 
   std::string create(const std::string &scenarioJson);
+  // 仅供创建响应返回一次任务凭证；不包含在普通状态查询中。
+  TaskCredentials credentials(const std::string &id) const;
+  // 校验管理凭证后才允许读取完整真值或控制任务。
+  void authorizeAdmin(const std::string &id, const std::string &token) const;
+  // 校验阵营凭证并复制该方最近提交的态势快照。
+  SideTaskInfo sideInfo(const std::string &id, const std::string &side,
+                        const std::string &token) const;
   // 返回最近已提交的状态；摘要查询可不复制实体世界，且不等待模型求解。
   TaskInfo info(const std::string &id, bool includeWorld = true) const;
   std::vector<TaskInfo> list() const;

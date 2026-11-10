@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 2,
+  "seed": 77,
+  "date": "annual",
+  "durationUs": 6,
+  "entityTypes": [
+    {"name":"platform","fields":[
+      {"component":"resources","name":"fuel","minimum":0,"maximum":5}
+    ]},
+    {"name":"contact","fields":[]},
+    {"name":"support","fields":[]}
+  ],
+  "entities": [
+    {"id":"observer","kind":"platform","side":"blue","longitude":125.5,"latitude":18.5,"depth":100,"resources":{"fuel":5}},
+    {"id":"ally","kind":"support","side":"blue","longitude":125.501,"latitude":18.5,"depth":100},
+    {"id":"target","kind":"contact","side":"red","longitude":125.502,"latitude":18.5,"depth":100}
+  ],
+  "interactionRules": [
+    {"id":"fuel_transfer","kind":"resource_transfer","resource":"fuel"}
+  ],
+  "stateTransitions": [
+    {"from":"idle","request":"patrol","to":"patrol"},
+    {"from":"idle","request":"prepare","to":"ready"},
+    {"from":"patrol","request":"coordinate","to":"formation"},
+    {"from":"formation","request":"alert","to":"aware"},
+    {"from":"aware","request":"coordinate","to":"formation"}
+  ],
+  "missionPlans": [
+    {"entity":"observer","firstUs":0,"intervalUs":1,"missions":[
+      {"id":"unauthorized_supply","priority":30,
+       "when":{"kind":"resource_at_least","resource":"fuel","minimum":5},
+       "command":{"type":"interaction","rule":"fuel_transfer","target":"target","amount":1}},
+      {"id":"contact_alert","priority":20,
+       "when":{"kind":"contact_present"},
+       "command":{"type":"mode_request","text":"alert"}},
+      {"id":"ally_ready","priority":15,
+       "when":{"kind":"ally_mode_equals","entity":"ally","value":"ready"},
+       "command":{"type":"mode_request","text":"coordinate"}},
+      {"id":"patrol","priority":10,
+       "when":{"kind":"resource_at_least","resource":"fuel","minimum":0},
+       "command":{"type":"mode_request","text":"patrol"}}
+    ]}
+  ],
+  "events": [
+    {"type":"mode_request","entity":"ally","text":"prepare","atUs":1},
+    {"type":"observe_contact","entity":"observer","text":"target","atUs":2,"rangeM":1000,"uncertaintyM":50,"ttlUs":2}
+  ]
+}
